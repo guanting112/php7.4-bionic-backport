@@ -1,4 +1,4 @@
-# Build php7.4 for Ubuntu 18.04 from the PPA source, test it in clean
+# Build php7.4 for Ubuntu 18.04 from the packages.sury.org source, test it in clean
 # ubuntu:18.04 containers, attest the build provenance and publish one GitHub
 # Release per revision.
 #
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       revisions:
-        description: 'PPA revisions of 1:7.4.33-NN to build, separated by spaces (e.g. "31 37"). Empty = latest.'
+        description: 'Revision of 1:7.4.33-NN to build (e.g. "43"). Only the one now on packages.sury.org can be built, so this only confirms it. Empty = that one.'
         required: false
         default: ''
       release:
@@ -43,19 +43,19 @@ jobs:
           INPUT_REVISIONS: ${{ inputs.revisions }}
         run: |
           # Only decides what to build. build-php74-bionic.sh verifies the source itself.
-          current=$(curl -fsSL https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/jammy/main/source/Sources.gz \
+          current=$(curl -fsSL https://packages.sury.org/php/dists/bookworm/main/source/Sources.gz \
             | gunzip | awk '/^Package: php7\.4$/{f=1} f && /^Version:/ && !v {v=$2} END{print v}')
-          echo "Current PPA version: $current"
+          echo "Current packages.sury.org version: $current"
           latest=${current#*-}; latest=${latest%%+*}
           [[ "$latest" =~ ^[0-9]+$ ]] || { echo "::error::Cannot read the revision from '$current'"; exit 1; }
 
-          revs=$(echo $INPUT_REVISIONS)
-          [ -n "$revs" ] || revs=$latest
-          for r in $revs; do
+          # packages.sury.org keeps only its current revision, so that is the only one to build
+          for r in $INPUT_REVISIONS; do
             [[ "$r" =~ ^[0-9]+$ ]] || { echo "::error::Not a revision number: $r"; exit 1; }
+            [ "$r" = "$latest" ] || { echo "::error::packages.sury.org has only -$latest; -$r can no longer be downloaded"; exit 1; }
           done
-          revs=$(printf '%s\n' $revs | sort -nu | xargs)
-          echo "Building: $revs (latest on the PPA: $latest)"
+          revs=$latest
+          echo "Building: $revs (on packages.sury.org: $latest)"
 
           {
             echo "revisions=$revs"
@@ -100,7 +100,7 @@ jobs:
           ver=$(dpkg-deb -f "$NAME"/php7.4-common_*.deb Version)
           {
             echo "version: $ver"
-            echo "source: ${ver%%+*}+ubuntu22.04.1+deb.sury.org+1 (ppa:ondrej/php, jammy)"
+            echo "source: $(sed -n 's/^Current source version: //p' "$RUNNER_TEMP/work/build.log" | head -1) (packages.sury.org, bookworm)"
             echo "php -v: $(sed -n 's/^PHP_V=//p' ../fresh.log)"
             echo "commit: $GITHUB_SHA"
             echo "workflow run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
@@ -123,7 +123,6 @@ jobs:
 
   upgrade-test:
     needs: [plan, build]
-    if: fromJSON(needs.plan.outputs.count) >= 2
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -134,12 +133,29 @@ jobs:
           merge-multiple: true
           path: dist
 
-      - name: Upgrade oldest -> newest, then roll back
+      # The previous revision can no longer be built, so upgrade from its published release
+      - name: Download the newest earlier release
+        id: prev
         env:
-          REVS: ${{ needs.plan.outputs.revisions }}
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ needs.plan.outputs.latest }}
         run: |
-          old=$(printf '%s\n' $REVS | head -1)
-          new=$(printf '%s\n' $REVS | tail -1)
+          old=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName --jq '.[].tagName' \
+            | sed -n 's/^7\.4\.33-\([0-9]*\)$/\1/p' | awk -v n="$NEW" '$1 < n' | sort -n | tail -1)
+          if [ -z "$old" ]; then
+            echo "::notice::No earlier release to upgrade from"
+            exit 0
+          fi
+          gh release download "7.4.33-$old" --repo "$GITHUB_REPOSITORY" -p "php7.4-bionic-7.4.33-$old-amd64.tar" -D prev
+          tar -xf "prev/php7.4-bionic-7.4.33-$old-amd64.tar" -C dist
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+
+      - name: Upgrade the earlier release -> this build, then roll back
+        if: steps.prev.outputs.old != ''
+        env:
+          old: ${{ steps.prev.outputs.old }}
+          new: ${{ needs.plan.outputs.latest }}
+        run: |
           docker run --rm --platform linux/amd64 -v "$PWD/dist:/dist:ro" -v "$PWD/tests:/tests:ro" \
             ubuntu:18.04 bash /tests/upgrade-rollback.sh \
             "/dist/php7.4-bionic-7.4.33-$old" "/dist/php7.4-bionic-7.4.33-$new" | tee upgrade.log
@@ -177,13 +193,14 @@ jobs:
             fi
             ver=$(dpkg-deb -f "$name"/php7.4-common_*.deb Version)
             phpv=$(sed -n 's/^php -v: //p' "$name/BUILD-INFO.txt")
+            src=$(sed -n 's/^source: //p' "$name/BUILD-INFO.txt"); src=${src%% *}
             latest_flag=--latest=false
             [ "$rev" = "$LATEST" ] && latest_flag=--latest
 
             cat > notes.md <<EOF
           php7.4 \`$ver\` for Ubuntu 18.04 (bionic), amd64.
 
-          Rebuilt without source changes from \`${ver%%+*}+ubuntu22.04.1+deb.sury.org+1\` in [ppa:ondrej/php](https://launchpad.net/~ondrej/+archive/ubuntu/php).
+          Rebuilt without source changes from \`$src\` in [packages.sury.org](https://packages.sury.org/php/).
 
           - \`php -v\` shows: \`$phpv\`
           - Install, upgrade and rollback steps: [README](https://github.com/$GITHUB_REPOSITORY#readme) · [繁體中文](https://github.com/$GITHUB_REPOSITORY/blob/main/README.zh-TW.md)

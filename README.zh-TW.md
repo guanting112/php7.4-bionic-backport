@@ -60,17 +60,18 @@ gh attestation verify php7.4-bionic-7.4.33-37-amd64.tar --repo guanting112/php7.
 cd php7.4-bionic-7.4.33-37
 sha256sum -c SHA256SUMS
 
-# php7.4-common 需要 php-common >= 1:81~
-dpkg --compare-versions "$(dpkg-query -W -f='${Version}' php-common)" ge 1:81~ && echo "php-common OK"
-# 沒有印出 "php-common OK" 的話，先裝附的 php-common（見下方「注意事項」）：
-#   sudo apt-get install ./php-common_*.deb
-
 # 備份設定檔
 sudo cp -a /etc/php/7.4 /root/etc-php-7.4.bak-$(date +%F)
 
 # 只挑這台主機已經裝了的套件
 pk=$(for f in *.deb; do n=${f%%_*}; [ "$n" = php-common ] && continue; dpkg-query -W -f='${Status}' "$n" 2>/dev/null | grep -q 'ok installed' && echo "./$f"; done)
+# 主機上的 php-common 比 php7.4-common 要求的舊，才把附的 php-common 加進去
+need=$(dpkg-deb -f php7.4-common_*.deb Depends | sed -n 's/.*php-common (>= \([^)]*\)).*/\1/p')
+dpkg --compare-versions "$(dpkg-query -W -f='${Version}' php-common 2>/dev/null)" ge "$need" || pk="$pk $(ls ./php-common_*.deb)"
 echo "$pk"
+
+# 先模擬一次。有印出 "dry run OK" 才繼續；apt 要移除的套件會被列出來
+sim=$(apt-get install -s $pk) && ! grep '^Remv' <<<"$sim" && echo "dry run OK"
 
 sudo UCF_FORCE_CONFFOLD=1 apt-get install -o Dpkg::Options::=--force-confold $pk
 
@@ -79,7 +80,7 @@ sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 ```
 
 - `UCF_FORCE_CONFFOLD=1` 和 `--force-confold` 會保留你改過的 `php.ini`、`www.conf` 等設定檔，也不會跳出設定檔詢問。
-- 按下確認前，先看 apt 列出的清單：應該只有升級，沒有要移除的套件。
+- 按下確認前，先看 apt 列出的清單：應該只有升級，沒有要移除的套件。前面的模擬就是先檢查這件事。
 - 升級時 php-fpm 會重啟，有用 `libapache2-mod-php7.4` 的話 Apache 也會重啟，會有短暫中斷。
 - 建議先升一台，確認網站正常再升其他台。
 
@@ -179,8 +180,9 @@ sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 ## 為什麼要做這個
 
 - PPA（`ppa:ondrej/php`）已經不再為 18.04 和 20.04 出 php7.4。
-- 但 22.04 以上還持續有 PHP 7.4.33 的安全修補，版號是 `1:7.4.33-NN`。
-- 這個專案把 PPA 22.04 的原始碼套件**原封不動**，放進 `ubuntu:18.04` 容器重新編譯。除了版號，原始碼、`debian/control` 和 patch 都沒有改。
+- Ondřej Surý 還持續把 PHP 的安全修補移植到 7.4.33，版號是 `1:7.4.33-NN`。新版會先出現在 [packages.sury.org](https://packages.sury.org/php/)（他給 Debian 用的套件庫），之後才可能出現在 PPA 的 jammy、noble。
+- 到 `-37` 為止，這個專案從 PPA 取原始碼套件；從 `-43` 開始改從 packages.sury.org 取。兩邊是同一份原始碼套件：上游 tarball、patch、`.dsc` 的簽章金鑰都一樣，只差 changelog 最上面一筆。
+- 原始碼**原封不動**，放進 `ubuntu:18.04` 容器重新編譯。除了版號，原始碼、`debian/control` 和 patch 都沒有改。
 - 編出來的套件連結的是 18.04 的函式庫（`libssl1.1`、`libsodium23`…），可以直接用 `apt-get` 安裝。
 
 ## 編譯和測試流程
@@ -191,9 +193,9 @@ sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 2. 在乾淨的 `ubuntu:18.04` 容器裡跑 [`tests/fresh-install.sh`](tests/fresh-install.sh)，用附的 `php-common` 做全新安裝。
 3. 打包 tarball，並替 tarball 和每個 `.deb` 產生 build provenance attestation，可以用 [`gh attestation verify`](https://cli.github.com/manual/gh_attestation_verify) 檢查。
 
-同時編兩個以上的版本時，還會跑 [`tests/upgrade-rollback.sh`](tests/upgrade-rollback.sh)，從最舊升到最新再退回：
+還會跑 [`tests/upgrade-rollback.sh`](tests/upgrade-rollback.sh)，從本 repo 上一個 Release 升到這次編的版本，再退回：
 
-- 先裝舊版，包含 `libapache2-mod-php7.4` 和 `php7.4` metapackage。
+- 先裝上一個 Release，用它自己附的 `php-common`，包含 `libapache2-mod-php7.4` 和 `php7.4` metapackage。
 - 修改 `php.ini` 和 `www.conf`。
 - 用這份 README 裡**一模一樣的指令**升級，再退版。
 - 只要有改過的設定不見、跳出設定檔詢問，或 apt 移除了任何套件，就算失敗。
@@ -211,11 +213,10 @@ sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 
 ### php-common
 
-- `php7.4-common` 需要 `php-common (>= 1:81~)`。
-- dpkg 比版號時會先比冒號前的 epoch，所以只要是 `2:` 開頭的 `php-common` 就夠用。
-- 附的 `php-common_101~+ubuntu18.04.1+local1_all.deb`，只給沒有合用 `php-common` 的主機。例如全新的 18.04，或只有 Ubuntu 自己的 `1:60ubuntu1`。
-- 已經裝了 PPA 的 `2:101~+ubuntu22.04.1+deb.sury.org+1`，就**不要**再裝附的這個。`ubuntu18.04` 依字串排序比 `ubuntu22.04` 小，裝了等於降版。
-- 附的 `php-common` 對舊版的 PECL 套件（例如 `php-imagick`、`php-redis`）宣告了 `Breaks:`。如果 apt 說要移除它們，原因就在這裡。
+- `php7.4-common` 對 `php-common` 有最低版本要求，而且不同版本會提高：`-37` 要 `>= 1:81~`，之後的版本要 `>= 2:103~`。可以用 `dpkg-deb -f php7.4-common_*.deb Depends` 查。
+- 升級指令會讀出這個要求，只有主機上的 `php-common` 比較舊時，才會一起裝附的 `php-common`，否則不動它。
+- 這對 `-37` 很重要：它附的 `php-common_101~+ubuntu18.04.1+local1_all.deb`，依字串排序比 PPA 的 `2:101~+ubuntu22.04.1+deb.sury.org+1` 小（`ubuntu18.04` < `ubuntu22.04`），裝上去等於降版。這種主機上指令不會選它。
+- 附的 `php-common` 對舊版的 PECL 套件（例如 `php-imagick`、`php-redis`）宣告了 `Breaks:`。如果模擬時這些套件出現在 `Remv`，原因就在這裡。請先停下來，把這些擴充升級或重編後再升級。
 - 重編 `php-defaults` 也會產出 `php`、`php-cli`、`php-mysql` 等 metapackage。它們指向 PHP 8.x，所以 Release 裡只放 `php-common`。
 
 ### PECL 擴充
@@ -232,56 +233,57 @@ sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 - 8 核心約 15 分鐘。
 
 ```bash
-sudo ./build-php74-bionic.sh                      # PPA 上最新的版本
-sudo PHP74_REVISION=31 ./build-php74-bionic.sh    # 指定版本
+sudo ./build-php74-bionic.sh                      # packages.sury.org 上目前的版本
+sudo PHP74_REVISION=43 ./build-php74-bionic.sh    # 同上，但不是 -43 就停止
 sudo SOURCE_ONLY=1 ./build-php74-bionic.sh        # 只下載並驗證原始碼，不編譯
 # 產出在 /root/php74-bionic-debs/（可用 OUT_DIR 指定）
 ```
 
 script 在 `ubuntu:18.04` 容器裡會做這些事：
 
-1. 下載 PPA 的簽章金鑰，檢查指紋。
-2. 加入 PPA 的 jammy `deb-src`，執行 `apt-get source php7.4`。apt 會透過有簽章的套件清單驗證原始碼。
+1. 下載 packages.sury.org 的簽章金鑰，檢查指紋。
+2. 加入 packages.sury.org 的 bookworm `deb-src`，執行 `apt-get source php7.4`。apt 會透過有簽章的套件清單驗證原始碼。
 3. 下載 `.dsc` 的簽章金鑰，確認這份 apt 驗證過的 `.dsc` 是它簽的。
-4. 要編舊版時，因為舊版已經不在套件清單裡，改從 PPA pool 下載它的 `.dsc` 和原始碼檔案。
-5. 用 `dpkg-source --require-valid-signature` 解開原始碼，同時檢查 `.dsc` 簽章和每個檔案的 checksum。
-6. 執行 `apt-get build-dep ./`。18.04 上所有編譯相依套件都裝得到。
-7. 執行 `dch -b -v '1:7.4.33-NN+ubuntu18.04.1+local1' -D bionic`。
-8. 執行 `DEB_BUILD_OPTIONS="parallel=$(nproc) nocheck" dpkg-buildpackage -b -us -uc`。
-9. 用同樣方式編 `php-defaults`，產出 `php-common`。
+4. 用 `dpkg-source --require-valid-signature` 解開原始碼，同時檢查 `.dsc` 簽章和每個檔案的 checksum。
+5. 執行 `apt-get build-dep ./`。18.04 上所有編譯相依套件都裝得到。
+6. 執行 `dch -b -v '1:7.4.33-NN+ubuntu18.04.1+local1' -D bionic`。
+7. 執行 `DEB_BUILD_OPTIONS="parallel=$(nproc) nocheck" dpkg-buildpackage -b -us -uc`。
+8. 用同樣方式編 `php-defaults`，產出 `php-common`。
+
+packages.sury.org 只保留目前的版本，舊版沒辦法再編一次。之後可能要重編的版本，請自己留一份原始碼。
 
 changelog 的簽名固定是 `Local backport build <root@localhost>`，套件裡不會留下個人資料。
 
 | 金鑰 | 指紋 |
 |---|---|
-| PPA 套件庫簽章（`InRelease`） | `14AA40EC0831756756D7F66C4F4EA0AAE5267A6C` |
+| packages.sury.org 套件庫簽章（`InRelease`，DEB.SURY.ORG Automatic Signing Key） | `15058500A0235D97F5D10063B188E2B695BD4743` |
 | `.dsc` 簽章（Ondřej Surý, Automated PPA Upload Key） | `6A1AAD7AE5B401C6E259A7B257067BAA1314C7FC` |
 
 ### 編譯時會遇到的狀況
 
-- **`dch` 拒絕新版號**，錯誤訊息是 `New version … is less than the current version`。這是因為 `ubuntu18.04` 依字串排序比 `ubuntu22.04` 小，要加 `-b`。18.04 主機上不會有 22.04 的套件，所以沒有影響。
+- **`dch -b`**：不管原始碼的版號後綴是什麼，都能設定新版號。用 PPA 的原始碼時一定要加，因為 `ubuntu18.04` 依字串排序比它的 `ubuntu22.04` 小。
 - **`apt-get source` 出現 `Download is performed unsandboxed as root` 警告**，不影響結果。
 - **apt 找不到 bionic。** 如果哪天 `archive.ubuntu.com` 移除了 bionic，把容器的套件來源改成 `old-releases.ubuntu.com`。
 - **編譯時帶了 `nocheck`。** 從 `-37` 開始，上游測試改由 autopkgtest 執行，不在編譯時跑。
 
 ## 給維護者：發佈新版本
 
-1. 查 PPA 上 php7.4 目前最新的版本：
+1. 查 packages.sury.org 上 php7.4 目前的版本：
 
    ```bash
-   curl -s https://ppa.launchpadcontent.net/ondrej/php/ubuntu/dists/jammy/main/source/Sources.gz \
+   curl -s https://packages.sury.org/php/dists/bookworm/main/source/Sources.gz \
      | gunzip | awk '/^Package: php7\.4$/{f=1} f&&/^Version:/{print $2; exit}'
    ```
 
 2. 打開 **Actions → Build and release → Run workflow**。
-3. 填入要編的版本，用空白分隔，例如 `31 37`。留空就是編最新版。同時編兩個以上的版本時，會順便跑一次「最舊升到最新再退回」的測試。
-4. 等它跑完，約 15 分鐘。多個版本會同時編，每個約 11 分鐘。
+3. 版本留空，或填第 1 步查到的版本，確保編的是它。packages.sury.org 不保留舊版，所以沒辦法編其他版本。
+4. 等它跑完，約 20 分鐘。過程中也會跑一次「從上一個 Release 升到新版再退回」的測試。
 
 注意：
 
 - repo 必須是**公開**的。GitHub 免費方案的私人 repo 不能使用 artifact attestation。
 - 已經存在的 Release 不會被覆蓋。要重編同一個版本，請先刪掉那個 Release 和它的 tag。
-- 只有 PPA 目前最新的版本會被標成 Latest release。
+- 新發佈的版本會被標成 Latest release。
 
 ## 免責聲明
 

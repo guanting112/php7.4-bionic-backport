@@ -148,8 +148,8 @@
       <span class="eyebrow"><i></i>Unofficial backport · amd64</span>
       <h1>PHP 7.4</h1>
       <h2>for Ubuntu <em>18.04</em> bionic</h2>
-      <div class="patch"><span class="tick">✓</span><b>7.4.33-37</b><span>latest security fixes</span></div>
-      <p class="lede">Includes <strong>12 CVE fixes from -36</strong>, rebuilt as .deb packages from <code>ppa:ondrej/php</code>.</p>
+      <div class="patch"><span class="tick">✓</span><b>7.4.33-43</b><span>latest security fixes</span></div>
+      <p class="lede">Includes <strong>13 CVE fixes from PHP 8.2.37</strong>, rebuilt as .deb packages from Ondřej Surý's source.</p>
       <div class="chips">
         <span class="chip"><b>✓</b> Provenance attested</span>
         <span class="chip"><b>✓</b> Upgrade &amp; rollback tested</span>
@@ -159,16 +159,16 @@
     <aside class="term">
       <div class="bar"><span></span><span></span><span></span><small>/usr/share/doc/php7.4-common</small></div>
 <pre><span class="p">$</span> <span class="c">dpkg-query -W php7.4-fpm</span>
-php7.4-fpm  <span class="v">1:7.4.33-37</span>
+php7.4-fpm  <span class="v">1:7.4.33-43</span>
 <span class="d">            +ubuntu18.04.1+local1</span>
 
 <span class="p">$</span> <span class="c">zcat changelog.Debian.gz | grep CVE</span>
-  + [<span class="cve">CVE-2026-129538</span>] PHP-CGI out-of-…
-  + [<span class="cve">CVE-2026-129496</span>] Timezone cache…
-  + [<span class="cve">CVE-2026-129289</span>] PHP-FPM request…
-  + [<span class="cve">CVE-2026-129292</span>] PHP-FPM status…
-  + [<span class="cve">CVE-2026-129291</span>] PHP-FPM epoll …
-<span class="d">  … 12 CVEs fixed in -36</span>
+  + [<span class="cve">CVE-2026-151070</span>] MySQL string es…
+  + [<span class="cve">CVE-2026-128988</span>] Shell escaping …
+  + [<span class="cve">CVE-2026-151113</span>] PHP Apache modu…
+  + [<span class="cve">CVE-2026-151083</span>] Mysqlnd over-re…
+  + [<span class="cve">CVE-2026-150387</span>] PHP-FPM sample …
+<span class="d">  … 13 CVEs fixed in -43</span>
 
 <span class="p">$</span> <span class="c">gh attestation verify *.tar</span>
 <span class="ok">✓ Verification succeeded!</span></pre>

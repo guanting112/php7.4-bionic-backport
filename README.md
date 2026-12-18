@@ -1,4 +1,4 @@
-# PHP 7.4.33-37 for Ubuntu 18.04, with the latest security fixes
+# PHP 7.4.33-43 for Ubuntu 18.04, with the latest security fixes
 
 [![Build and release](https://github.com/guanting112/php7.4-bionic-backport/actions/workflows/release.yml/badge.svg)](https://github.com/guanting112/php7.4-bionic-backport/actions/workflows/release.yml)
 [![Latest release](https://img.shields.io/github/v/release/guanting112/php7.4-bionic-backport?label=release)](https://github.com/guanting112/php7.4-bionic-backport/releases/latest)
@@ -9,29 +9,30 @@
 
 English | [繁體中文](README.zh-TW.md)
 
-![PHP 7.4 for Ubuntu 18.04 bionic: security-patched php7.4 from ppa:ondrej/php, rebuilt as .deb packages](.github/social-preview.png)
+![PHP 7.4 for Ubuntu 18.04 bionic: security-patched php7.4 from Ondřej Surý's source, rebuilt as .deb packages](.github/social-preview.png)
 
-Unofficial rebuilds of the `php7.4` packages from [Ondřej Surý's PPA](https://launchpad.net/~ondrej/+archive/ubuntu/php) for **Ubuntu 18.04 LTS (bionic), amd64**.
+Unofficial rebuilds of Ondřej Surý's `php7.4` packages ([packages.sury.org](https://packages.sury.org/php/), formerly [his PPA](https://launchpad.net/~ondrej/+archive/ubuntu/php)) for **Ubuntu 18.04 LTS (bionic), amd64**.
 
 Every release is built and tested in public by [GitHub Actions](.github/workflows/release.yml), and comes with a signed build provenance attestation that you can verify.
 
 > [!IMPORTANT]
-> **Use `7.4.33-37`. It already includes the latest PHP 7.4 security fixes.**
-> It contains every fix that ppa:ondrej/php had backported to PHP 7.4.33 as of `-37`. Among them:
+> **Use `7.4.33-43`. It already includes the latest PHP 7.4 security fixes.**
+> It contains the fixes backported to PHP 7.4.33 up to PHP 8.2.37 (2026-12-17). Among them:
 >
+> - **13 CVEs fixed in `-43`** (from PHP 8.2.37). They include SQL injection through mysqlnd escaping with the gb18030 charset, command injection through shell escaping with legacy charsets, use-after-free and memory corruption in the Apache module, and flaws in mysqlnd, SOAP, sessions and OPcache.
 > - **12 CVEs fixed in `-36`** (from PHP 8.2.36). They include remote code execution through sessions and the timezone cache, PHP-FPM request smuggling and privilege escalation, PHP-CGI out-of-bounds access, a PHAR signature bypass and SOAP flaws.
 > - **CVE-2024-11235**, fixed in `-32`: a use-after-free in `php_request_shutdown`.
 >
-> For the full list, see [What changed from -31 to -37](#what-changed-from--31-to--37).
+> For the full list, see [What changed from -31 to -43](#what-changed-from--31-to--43).
 
 ## Download and verify
 
-Use **`7.4.33-37`**. `7.4.33-31` is kept only as a rollback target and does not have the security fixes above.
+Use **`7.4.33-43`**. `7.4.33-37` and `7.4.33-31` are kept only as rollback targets and lack some or all of the security fixes above.
 
 On the 18.04 server:
 
 ```bash
-V=7.4.33-37
+V=7.4.33-43
 wget "https://github.com/guanting112/php7.4-bionic-backport/releases/download/$V/php7.4-bionic-$V-amd64.tar"
 tar xf "php7.4-bionic-$V-amd64.tar"
 cd "php7.4-bionic-$V"
@@ -41,12 +42,12 @@ sha256sum -c SHA256SUMS
 To verify where the file came from, run this on any machine with the [GitHub CLI](https://cli.github.com/). The server itself doesn't need it.
 
 ```bash
-gh attestation verify php7.4-bionic-7.4.33-37-amd64.tar --repo guanting112/php7.4-bionic-backport
+gh attestation verify php7.4-bionic-7.4.33-43-amd64.tar --repo guanting112/php7.4-bionic-backport
 ```
 
 A successful check proves that the file was built by this repository's workflow, from a specific commit, on GitHub's runners. The output links to the commit and the workflow run, where you can read the full build log. Nobody's personal machine is involved in building released files.
 
-If you plan to upgrade, also download the `7.4.33-31` tarball now. Then you can roll back even if the server can't reach GitHub.
+If you plan to upgrade, also download the `7.4.33-37` tarball now. Then you can roll back even if the server can't reach GitHub.
 
 Run the commands below in **bash**, Ubuntu's default shell. In zsh, `$pk` is not split into separate words; write `${=pk}` instead.
 
@@ -56,7 +57,7 @@ This works on servers that already have php7.4, for example the last PPA builds 
 It upgrades only the packages already installed on the server and never adds new ones, so you can run the same steps on every server.
 
 ```bash
-cd php7.4-bionic-7.4.33-37
+cd php7.4-bionic-7.4.33-43
 sha256sum -c SHA256SUMS
 
 # Back up the configuration
@@ -74,7 +75,7 @@ sim=$(apt-get install -s $pk) && ! grep '^Remv' <<<"$sim" && echo "dry run OK"
 
 sudo UCF_FORCE_CONFFOLD=1 apt-get install -o Dpkg::Options::=--force-confold $pk
 
-dpkg-query -W php7.4-cli php7.4-fpm      # expect 1:7.4.33-37+ubuntu18.04.1+local1
+dpkg-query -W php7.4-cli php7.4-fpm      # expect 1:7.4.33-43+ubuntu18.04.1+local1
 sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 ```
 
@@ -86,7 +87,7 @@ sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 ## Fresh install (no PHP yet)
 
 ```bash
-cd php7.4-bionic-7.4.33-37
+cd php7.4-bionic-7.4.33-43
 sha256sum -c SHA256SUMS
 sudo apt-get update
 sudo apt-get install ./php-common_*.deb \
@@ -95,20 +96,22 @@ sudo apt-get install ./php-common_*.deb \
 
 Add or remove extensions from the `{…}` list as needed. apt installs the remaining dependencies from the Ubuntu 18.04 archive.
 
-## Roll back to -31
+## Roll back to -37
 
-Download and unpack the `7.4.33-31` tarball the same way as above, with `V=7.4.33-31`. Then:
+Download and unpack the `7.4.33-37` tarball the same way as above, with `V=7.4.33-37`. Then:
 
 ```bash
-cd php7.4-bionic-7.4.33-31
+cd php7.4-bionic-7.4.33-37
 sha256sum -c SHA256SUMS
 pk=$(for f in *.deb; do n=${f%%_*}; [ "$n" = php-common ] && continue; dpkg-query -W -f='${Status}' "$n" 2>/dev/null | grep -q 'ok installed' && echo "./$f"; done)
 echo "$pk"
 sudo UCF_FORCE_CONFFOLD=1 apt-get install --allow-downgrades -o Dpkg::Options::=--force-confold $pk
 
-dpkg-query -W php7.4-cli php7.4-fpm      # expect 1:7.4.33-31+ubuntu18.04.1+local1
+dpkg-query -W php7.4-cli php7.4-fpm      # expect 1:7.4.33-37+ubuntu18.04.1+local1
 sudo php-fpm7.4 -t && sudo systemctl status php7.4-fpm --no-pager
 ```
+
+`php-common` stays at the newer version. `-37` works with it; the upgrade and rollback test checks this.
 
 ## Which build am I running?
 
@@ -119,14 +122,15 @@ Use either of these instead:
 - `dpkg-query -W php7.4-cli php7.4-fpm`
 - The `built:` time in `php -v`. Each release lists it in its notes and in `BUILD-INFO.txt`.
 
-Because the version in `php -v` never changes, vulnerability scanners that only compare version numbers may keep reporting CVEs that `-37` has already fixed. To see which fixes are installed, read the changelog: `zcat /usr/share/doc/php7.4-common/changelog.Debian.gz | less`.
+Because the version in `php -v` never changes, vulnerability scanners that only compare version numbers may keep reporting CVEs that `-43` has already fixed. To see which fixes are installed, read the changelog: `zcat /usr/share/doc/php7.4-common/changelog.Debian.gz | less`.
 
 ## Versions
 
 | Release | Package version | Rebuilt from | Use it for |
 |---|---|---|---|
-| [`7.4.33-37`](https://github.com/guanting112/php7.4-bionic-backport/releases/tag/7.4.33-37) | `1:7.4.33-37+ubuntu18.04.1+local1` | `1:7.4.33-37+ubuntu22.04.1+deb.sury.org+1` | **Recommended.** New installs and upgrades |
-| [`7.4.33-31`](https://github.com/guanting112/php7.4-bionic-backport/releases/tag/7.4.33-31) | `1:7.4.33-31+ubuntu18.04.1+local1` | `1:7.4.33-31+ubuntu22.04.1+deb.sury.org+1` | Rollback target only. Doesn't have the fixes from `-32` to `-37` |
+| [`7.4.33-43`](https://github.com/guanting112/php7.4-bionic-backport/releases/tag/7.4.33-43) | `1:7.4.33-43+ubuntu18.04.1+local1` | `1:7.4.33-43+debsuryorg12.1+1` (packages.sury.org) | **Recommended.** New installs and upgrades |
+| [`7.4.33-37`](https://github.com/guanting112/php7.4-bionic-backport/releases/tag/7.4.33-37) | `1:7.4.33-37+ubuntu18.04.1+local1` | `1:7.4.33-37+ubuntu22.04.1+deb.sury.org+1` (PPA) | Rollback target only. Doesn't have the fixes from `-38` to `-43` |
+| [`7.4.33-31`](https://github.com/guanting112/php7.4-bionic-backport/releases/tag/7.4.33-31) | `1:7.4.33-31+ubuntu18.04.1+local1` | `1:7.4.33-31+ubuntu22.04.1+deb.sury.org+1` (PPA) | Rollback target only. Doesn't have the fixes from `-32` to `-43` |
 
 Each release contains:
 
@@ -140,7 +144,7 @@ Each release contains:
 
 The `.deb` files are also attached one by one, but GitHub renames assets that contain `~`: `php-common_101~+…` becomes `php-common_101.+…`, which no longer matches `SHA256SUMS`. The tarball keeps the original names, so use it.
 
-### What changed from -31 to -37
+### What changed from -31 to -43
 
 From the Debian changelog (`zcat /usr/share/doc/php7.4-common/changelog.Debian.gz`):
 
@@ -152,6 +156,35 @@ From the Debian changelog (`zcat /usr/share/doc/php7.4-common/changelog.Debian.g
 | `-35` | Multiple fixes in `fpm_get_status()`. |
 | `-36` | **12 security fixes from 8.2.36** in PHP-CGI, PHP-FPM, sessions, PHAR, SOAP and the HTTP/FTP stream wrappers. |
 | `-37` | The upstream test suite runs under autopkgtest instead of during the build. No code changes. |
+| `-38` | Faster cleanup of old symlinks in the maintainer scripts. `preinst` no longer cleans up the unversioned `/etc/php/mods-available`. Upstream fix for a SOAP DTD node being matched as an element. |
+| `-39` | Fixes for gaps in earlier security backports and for a `DatePeriod` error handling regression. `php-litespeed.init` `PIDFILE` substitution fixed. `php7.4-dev` depends on pkgconf or pkg-config. |
+| `-40` | `tzdata-legacy` is suggested instead of recommended. |
+| `-41` | Upstream fix for an OPcache range inference hang (GH-19679). |
+| `-42` | Build fixes for OpenSSL 4.0, and the openssl tests adjusted to it. |
+| `-43` | **13 security fixes from 8.2.37** in the Apache module, mysqlnd, shell escaping, sessions, SOAP, OPcache, PDO Firebird and the PHP-FPM status page. |
+
+<details>
+<summary>CVEs fixed in -43</summary>
+
+As listed in the changelog:
+
+- CVE-2026-151113: PHP Apache module use-after-free during internal redirects
+- CVE-2026-150630: PHP Apache module memory corruption after an included script is aborted
+- CVE-2024-8928: temporary files left behind by aborted requests can fill the disk
+- CVE-2026-150387: PHP-FPM sample status page XSS via status values inserted as HTML
+- CVE-2026-151070: MySQL string escaping bypass with the gb18030 charset can lead to SQL injection
+- CVE-2026-151083: mysqlnd over-reads in greeting and column definition packets
+- CVE-2026-150690: OPcache shared cache type confusion can crash PHP workers
+- CVE-2026-151112: PDO Firebird BLOB fetch can return uninitialized memory
+- CVE-2026-150728: session files handler leaks path existence in strict mode
+- CVE-2026-151055: SOAP WSDL schema attribute that refers to itself can crash PHP
+- CVE-2026-151056: SOAP WSDL schema group references resolved without a depth limit can crash PHP
+- CVE-2026-128988: shell escaping bypass with legacy charsets can lead to command injection
+- CVE-2026-150185: stale multibyte state in shell escaping can hang requests on ZTS builds
+
+PHP 8.2.37 has two more advisories that `-43` does not carry: the JIT one (CVE-2026-150691; PHP 7.4 has no JIT) and the `DateTimeZone::getTransitions()` loop (CVE-2026-150739), which the maintainers have not backported to 8.0 or 7.4.
+
+</details>
 
 <details>
 <summary>CVEs fixed in -36</summary>
@@ -209,7 +242,7 @@ A release is published only if every step passes.
 
 ### php-common
 
-- `php7.4-common` requires a minimum `php-common` version, and it can rise between revisions: `-37` needs `>= 1:81~`, later revisions need `>= 2:103~`. Check with `dpkg-deb -f php7.4-common_*.deb Depends`.
+- `php7.4-common` requires a minimum `php-common` version, and it can rise between revisions: `-37` needs `>= 1:81~`, `-43` needs `>= 2:103~`. Check with `dpkg-deb -f php7.4-common_*.deb Depends`.
 - The upgrade commands read that requirement and add the bundled `php-common` only when the installed one is older. Otherwise they leave `php-common` alone.
 - That matters for `-37`: its bundled `php-common_101~+ubuntu18.04.1+local1_all.deb` sorts lower than the PPA's `2:101~+ubuntu22.04.1+deb.sury.org+1` (`ubuntu18.04` < `ubuntu22.04`), so installing it over the PPA's would be a downgrade. The commands do not pick it there.
 - The bundled `php-common` declares `Breaks:` on old builds of PECL packages such as `php-imagick` and `php-redis`. If the dry run lists them under `Remv`, that is the reason. Stop there, and upgrade or rebuild those extensions first.

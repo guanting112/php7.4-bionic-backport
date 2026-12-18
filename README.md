@@ -51,6 +51,29 @@ If you plan to upgrade, also download the `7.4.33-37` tarball now. Then you can 
 
 Run the commands below in **bash**, Ubuntu's default shell. In zsh, `$pk` is not split into separate words; write `${=pk}` instead.
 
+## Check a server before upgrading
+
+[`check-upgrade.sh`](check-upgrade.sh) picks the same packages as the upgrade commands below, runs the same dry run, and reports what the upgrade would change on this server. It only reads: it changes nothing and doesn't need root.
+
+```bash
+wget https://raw.githubusercontent.com/guanting112/php7.4-bionic-backport/main/check-upgrade.sh
+bash check-upgrade.sh php7.4-bionic-7.4.33-43
+```
+
+It ends with `READY`, `UP TO DATE`, `NOT INSTALLED` or `ATTENTION` (exit status 1), and lists:
+
+- whether `php-common` is kept or replaced, and the installed packages that the bundled one `Breaks`, such as old `php-redis` or `php-imagick` builds from the PPA;
+- the packages the dry run would remove, and the PHP 7.4 extensions (`.so` files) that would go with them;
+- held packages, other PHP versions, and the services that restart during the upgrade.
+
+To check many servers, add `--brief` for one line per server. Unpack the release on each server first:
+
+```bash
+for h in $(cat hosts.txt); do
+  ssh "$h" 'bash -s -- --brief ~/php7.4-bionic-7.4.33-43' < check-upgrade.sh
+done
+```
+
 ## Upgrade an existing PHP 7.4 install
 
 This works on servers that already have php7.4, for example the last PPA builds for bionic or an older release from this repository.
@@ -327,6 +350,7 @@ PHP is distributed under the PHP License 3.01. The license of each package is in
 
 ```
 build-php74-bionic.sh           Build script (runs the build in an ubuntu:18.04 container)
+check-upgrade.sh                Read-only check of a server before upgrading
 tests/                          Install tests run by CI in clean ubuntu:18.04 containers
 .github/workflows/release.yml   Build, test, attest and publish releases
 .github/social-preview.*        Cover image and its HTML source

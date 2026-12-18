@@ -52,6 +52,29 @@ gh attestation verify php7.4-bionic-7.4.33-43-amd64.tar --repo guanting112/php7.
 
 下面的指令請用 **bash** 執行（Ubuntu 預設就是 bash）。zsh 不會把 `$pk` 拆成多個參數，要改寫成 `${=pk}`。
 
+## 升級前先檢查主機
+
+[`check-upgrade.sh`](check-upgrade.sh) 會用和下面升級指令相同的方式挑選套件、跑一樣的模擬，告訴你這台主機升級時會有什麼變動。它只讀取，不會改任何東西，也不需要 root。
+
+```bash
+wget https://raw.githubusercontent.com/guanting112/php7.4-bionic-backport/main/check-upgrade.sh
+bash check-upgrade.sh php7.4-bionic-7.4.33-43
+```
+
+最後會印出 `READY`、`UP TO DATE`、`NOT INSTALLED` 或 `ATTENTION`（結束碼 1），並列出：
+
+- `php-common` 會保留還是被換掉，以及附的 php-common 宣告 `Breaks` 的已安裝套件，例如 PPA 舊版的 `php-redis`、`php-imagick`；
+- 模擬升級時會被移除的套件，以及會跟著消失的 PHP 7.4 擴充（`.so` 檔）；
+- 被 hold 的套件、其他 PHP 版本，以及升級時會重啟的服務。
+
+要檢查很多台主機時加上 `--brief`，每台只印一行。每台主機要先解開 Release：
+
+```bash
+for h in $(cat hosts.txt); do
+  ssh "$h" 'bash -s -- --brief ~/php7.4-bionic-7.4.33-43' < check-upgrade.sh
+done
+```
+
 ## 升級現有的 PHP 7.4
 
 適用於已經裝了 php7.4 的主機，例如 PPA 最後一批給 18.04 的版本，或本 repo 較舊的版本。
@@ -331,6 +354,7 @@ PHP 採用 PHP License 3.01。每個套件的授權寫在 `/usr/share/doc/<套�
 
 ```
 build-php74-bionic.sh           編譯 script（在 ubuntu:18.04 容器裡編）
+check-upgrade.sh                升級前的主機檢查（只讀取，不改任何東西）
 tests/                          CI 在乾淨的 ubuntu:18.04 容器裡跑的安裝測試
 .github/workflows/release.yml   編譯、測試、產生 attestation、發佈 Release
 .github/social-preview.*        封面圖和它的 HTML 原始檔
